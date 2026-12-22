@@ -55,7 +55,7 @@ const About = ({ navigation }) => {
                 <ScrollView>
                     <View style={[styles.topContainer, { height: height * 0.3 }]}>
                         <Image
-                            source={require('../../assets/icono.jpg')}
+                            source={require('../../assets/icono_app.jpg')}
                             style={{ height: '100%', width: '100%', resizeMode: 'contain', alignSelf: 'center' }}
                         />
                         <View style={styles.versionContainer}>
