@@ -46,6 +46,7 @@ const Reproductor = ({ tipo, fullScreen, setFullScreen, setMostrar, categoria, c
     const targetSeekTime = useRef(null); // Referencia para guardar el tiempo acumulado de salto
     const initialTimeForSeek = useRef(null); // Referencia para calcular la diferencia entre los tiempos
     const isSeeking = useRef(false); // Referencia para bloquear las actualizaciones de tiempo
+    const retryCountRef = useRef(0); // Referencia sincronizada del contador de reintentos
     const { updateProps, updateEpisodeProps } = useStreaming();
     const [nombre, setNombre] = useState(contenido.name);
     const [paused, setPaused] = useState(false);
@@ -106,6 +107,10 @@ const Reproductor = ({ tipo, fullScreen, setFullScreen, setMostrar, categoria, c
             paused, isCannotReproduce, useInternalTimer, showControls, modalVisible, showSettings, showChannels, showNextEpisode, showNotifactionMessage, showRemoteControls, currentTime, duration, isSliderMode, categoria, channelIndex, isEnded
         };
     });
+
+    useEffect(() => {
+        retryCountRef.current = retryCount;
+    }, [retryCount]);
 
     // Efecto para vincular la navegación explicita
     useEffect(() => {
@@ -612,47 +617,44 @@ const Reproductor = ({ tipo, fullScreen, setFullScreen, setMostrar, categoria, c
 
     // Función que centraliza la lógica de reintento
     const performRetry = useCallback(() => {
-        // Usar la actualización funcional para OBTENER y ESTABLECER el estado más reciente de 'retryCount'
-        setRetryCount(currentCount => {
-            const newCount = currentCount + 1; // Obtiene el valor más reciente
+        // Obtiene el valor más reciente y calcula el nuevo valor directamente 
+        const newCount = retryCountRef.current + 1;
 
-            if (newCount > 5) {
-                // --- FALLO TOTAL ---
-                console.log('Fallaron todos los reintentos de búfer.');
-                setIsLoading(false);
-                setIsCannotReproduce(true);
-                setMessageCannotReproduce(`¡ERROR! No se pudo reproducir ${tipo === 'live' ? 'el canal' : tipo === 'vod' ? 'la película' : 'el episodio'}`);
-                if (tipo === 'series') {
-                    setTimeout(() => {
-                        showPanelNetxEpisode();
-                    }, 100); // Muestra el modal de siguiente episodio con 100ms de retraso
+        // Actualiza el estado
+        setRetryCount(newCount);
+
+        if (newCount > 5) {
+            // --- FALLO TOTAL ---
+            console.log('Fallaron todos los reintentos de búfer.');
+            setIsLoading(false);
+            setIsCannotReproduce(true);
+            setMessageCannotReproduce(`¡ERROR! No se pudo reproducir ${tipo === 'live' ? 'el canal' : tipo === 'vod' ? 'la película' : 'el episodio'}`);
+            if (tipo === 'series') {
+                setTimeout(() => {
+                    showPanelNetxEpisode();
+                }, 100); // Muestra el modal de siguiente episodio con 100ms de retraso
+            }
+
+        } else {
+            // --- LÓGICA DE REINTENTO ESCALONADO ---
+            showToast(`Error de reproducción, reintentando conexión (${newCount}/5)`, 3);
+            setShowNotifactionMessage(true); // Muestra el mensaje de reintento
+
+            if (newCount <= 3) {
+                // Intento 1, 2, 3: "Soft Reload" (Seek)
+                console.log(`Reintento (Suave) #${newCount}: Buscando a ${latestTime.current}`);
+                if (playerRef.current) {
+                    playerRef.current.seek(latestTime.current);
                 }
-                return newCount; // Actualiza el estado al nuevo contador
+                // Re-arma el temporizador para la próxima comprobación
+                bufferTimeout.current = setTimeout(performRetry, 5000);
 
             } else {
-                // --- LÓGICA DE REINTENTO ESCALONADO ---
-                showToast(`Error de reproducción, reintentando conexión (${newCount}/5)`, 3);
-                setShowNotifactionMessage(true); // Muestra el mensaje de reintento
-
-                if (newCount <= 3) {
-                    // Intento 1, 2, 3: "Soft Reload" (Seek)
-                    console.log(`Reintento (Suave) #${newCount}: Buscando a ${latestTime.current}`);
-                    if (playerRef.current) {
-                        playerRef.current.seek(latestTime.current);
-                    }
-
-                    // Re-arma el temporizador para la próxima comprobación
-                    bufferTimeout.current = setTimeout(performRetry, 5000);
-
-                } else {
-                    // Intento 4, 5: "Hard Reload" (Source Key)
-                    console.log(`Reintento (Duro) #${newCount}: Recargando source key`);
-                    setSourceKey(prev => prev + 1);
-                }
-
-                return newCount; // Actualiza el estado al nuevo contador
+                // Intento 4, 5: "Hard Reload" (Source Key)
+                console.log(`Reintento (Duro) #${newCount}: Recargando source key`);
+                setSourceKey(prev => prev + 1);
             }
-        });
+        }
     }, [tipo]);
 
     const handleBack = () => {
@@ -688,29 +690,31 @@ const Reproductor = ({ tipo, fullScreen, setFullScreen, setMostrar, categoria, c
 
     // Método para manejar el buffer
     const handleBuffer = useCallback(({ isBuffering }) => {
-        clearTimeout(bufferTimeout.current); // Limpia siempre el temporizador anterior
+        setTimeout(() => {
+            clearTimeout(bufferTimeout.current); // Limpia siempre el temporizador anterior
 
-        if (isBuffering) { // Si el video se detuvo a cargar...
-            setIsLoading(true); // Indica que el video está cargando
-            setIsEnded(false); // Indica que el video no ha terminado
+            if (isBuffering) { // Si el video se detuvo a cargar...
+                setIsLoading(true); // Indica que el video está cargando
+                setIsEnded(false); // Indica que el video no ha terminado
 
-            let waitTime = 5000; // Almacena el tiempo de espera del búfer (por defecto 5 segundos)
-            
-            // Si es la primera vez que carga el video o ya es el quinto reintento, aumenta a 10 segundos el tiempo de espera del búfer
-            if ((isInitialLoad && retryCount === 0) || retryCount === 5) waitTime = 10000;
+                let waitTime = 5000; // Almacena el tiempo de espera del búfer (por defecto 5 segundos)
 
-            // Inicia un temporizador, si sigue en búfer después del tiempo de espera, llama a la lógica de reintento
-            bufferTimeout.current = setTimeout(performRetry, waitTime);
-        } else { // Si el video ya cargó...
-            setIsLoading(false); // Indica que el video se reanudó
+                // Si es la primera vez que carga el video o ya es el quinto reintento, aumenta a 10 segundos el tiempo de espera del búfer
+                if ((isInitialLoad && retryCount === 0) || retryCount === 5) waitTime = 10000;
 
-            // Si estaba mostrando un mensaje de reintento, lo oculta
-            if (retryCount > 0) {
-                setRetryCount(0); // Resetea el contador
-                setShowNotifactionMessage(false); // Indica que ya no se debe mostrar el mensaje
-                hideMessage(); // Oculta el mensaje inmediatamente
+                // Inicia un temporizador, si sigue en búfer después del tiempo de espera, llama a la lógica de reintento
+                bufferTimeout.current = setTimeout(performRetry, waitTime);
+            } else { // Si el video ya cargó...
+                setIsLoading(false); // Indica que el video se reanudó
+
+                // Si estaba mostrando un mensaje de reintento, lo oculta
+                if (retryCount > 0) {
+                    setRetryCount(0); // Resetea el contador
+                    setShowNotifactionMessage(false); // Indica que ya no se debe mostrar el mensaje
+                    hideMessage(); // Oculta el mensaje inmediatamente
+                }
             }
-        }
+        }, 0);
     }, [performRetry, retryCount, isInitialLoad]);
 
     const handleEnd = () => {
@@ -892,7 +896,9 @@ const Reproductor = ({ tipo, fullScreen, setFullScreen, setMostrar, categoria, c
     };
 
     const handleLoadStart = () => {
-        setIsLoading(true);
+        setTimeout(() => {
+            setIsLoading(true);
+        }, 0);
     };
 
     const handleProgress = ({ currentTime: reportedTime, playableDuration }) => {
@@ -1068,6 +1074,7 @@ const Reproductor = ({ tipo, fullScreen, setFullScreen, setMostrar, categoria, c
             const formattedHours = hours < 10 ? '0' + hours : hours;
             return `${formattedHours}:${formattedMins}:${formattedSecs}`;
         } else {
+            let auxFormatted = '';
             if (tipo === 'vod') {
                 auxFormatted = Number(contenido.episode_run_time) >= 60 ? '00:' : '';
             } else {
@@ -1508,7 +1515,11 @@ const Reproductor = ({ tipo, fullScreen, setFullScreen, setMostrar, categoria, c
                                                             priority: FastImage.priority.normal
                                                         } : require('../../assets/icono.png')}
                                                         resizeMode={FastImage.resizeMode.contain}
-                                                        onError={() => setImageError(true)}
+                                                        onError={() => {
+                                                            setTimeout(() => {
+                                                                setImageError(true);
+                                                            }, 0);
+                                                        }}
                                                     />
                                                     <View style={styles.barra} />
                                                 </View>
