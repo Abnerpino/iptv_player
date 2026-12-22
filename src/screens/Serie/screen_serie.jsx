@@ -8,6 +8,7 @@ import { useObject, useQuery } from '@realm/react';
 import { showMessage, hideMessage } from 'react-native-flash-message';
 import { getCrashlytics, log } from '@react-native-firebase/crashlytics';
 import { useStreaming } from '../../services/hooks/useStreaming';
+import { getImage, convertDate } from '../../services/utils/functions';
 import RippleButton from '../../components/RippleButton/ripple_button';
 import CardActor from '../../components/Cards/card_actor';
 import StarRating from '../../components/StarRating';
@@ -21,8 +22,8 @@ const Serie = ({ navigation, route }) => {
     const { idContent, username } = route.params;
     const serie = useObject('Serie', idContent); // Encuentra la serie usando su Modelo y su ID
 
-    const poster = serie.cover ? serie.cover : serie.poster_path ? `https://image.tmdb.org/t/p/original${serie.poster_path}` : null;
-    const background = serie.backdrop_path ? serie.backdrop_path : serie.backdrop_path_aux ? `https://image.tmdb.org/t/p/original${serie.backdrop_path_aux}` : null;
+    const poster = getImage([serie.cover, serie.poster_path]);
+    const background = getImage([serie.backdrop_path, serie.backdrop_path_aux]);
     const originalName = serie.original_name ? serie.original_name : 'N/A';
     const release_date = serie.release_date ? serie.release_date : serie.first_air_date;
     const genres = serie.genre ? serie.genre : serie.genres ? serie.genres : 'N/A';
@@ -197,25 +198,6 @@ const Serie = ({ navigation, route }) => {
         navigation.goBack();
     };
 
-    const convertDate = (date) => {
-        const regex = /^\d{4}-\d{2}-\d{2}$/; // Formato AAAA-MM-DD
-
-        // Verifica que la fecha no sea null ni cadena vacía y que tenga el formato correcto
-        if (date && regex.test(date)) {
-            const [y, m, d] = date.split('-').map(Number); // Separa la fecha por año, mes y día
-            const fecha = new Date(y, m - 1, d);
-            // Si el mes o el día cambiaron, la fecha original es inválida
-            if (fecha.getFullYear() === y && (fecha.getMonth() + 1) === m && fecha.getDate() === d) {
-                const day = d.toString().padStart(2, '0');
-                const month = m.toString().padStart(2, '0');
-                return `${day}/${month}/${y}`; // Nuevo formato AA/MM/AAAA
-            }
-        }
-
-        // Plan B en caso de que la fecha no sea válida
-        return serie.year ? serie.year : 'N/A';
-    };
-
     //Función para controlar el cierre del modal de la trama
     function handleCloseModalO() {
         setModalVisibleO(false);
@@ -270,7 +252,7 @@ const Serie = ({ navigation, route }) => {
         <>
             {!showReproductor ? (
                 <ImageBackground
-                    source={background ? { uri: background } : require('../../assets/fondo.jpg')} //Imagen de fondo
+                    source={background ? { uri: background } : poster ? { uri: poster } : require('../../assets/fondo.jpg')} // Imagen de fondo
                     style={styles.imageBackground}
                 >
                     <View style={[styles.container, { backgroundColor: background ? 'rgba(16,16,16,0.9)' : 'rgba(16,16,16,0.5)' }]}>
@@ -325,7 +307,7 @@ const Serie = ({ navigation, route }) => {
                                     </View>
                                     <View style={[styles.column, { marginLeft: '18.5%', }]}>
                                         <Text style={styles.text}>{originalName}</Text>
-                                        <Text style={styles.text}>{convertDate(release_date)}</Text>
+                                        <Text style={styles.text}>{convertDate(release_date, serie.year, serie.title, serie.name)}</Text>
                                         <Text style={styles.text}>{genres}</Text>
                                         <StarRating rating={rating} size={20} />
                                         <Text style={styles.overview} numberOfLines={2} >{overview}</Text>

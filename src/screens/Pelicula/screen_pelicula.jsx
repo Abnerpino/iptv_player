@@ -7,6 +7,7 @@ import { useObject, useQuery } from '@realm/react';
 import { showMessage, hideMessage } from 'react-native-flash-message';
 import { useStreaming } from '../../services/hooks/useStreaming';
 import { getCrashlytics, log } from '@react-native-firebase/crashlytics';
+import { getImage, convertDate, convertDuration } from '../../services/utils/functions';
 import RippleButton from '../../components/RippleButton/ripple_button';
 import ProgressBar from '../../components/ProgressBar/progress_bar';
 import StarRating from '../../components/StarRating';
@@ -17,8 +18,8 @@ const Pelicula = ({ navigation, route }) => {
     const { idContent, username } = route.params;
     const pelicula = useObject('Pelicula', idContent); // Encuentra la pelicula usando su Modelo y su ID
 
-    const poster = pelicula.stream_icon ? pelicula.stream_icon : pelicula.poster_path ? `https://image.tmdb.org/t/p/original${pelicula.poster_path}` : null;
-    const background = pelicula.backdrop_path;
+    const poster = getImage([pelicula.stream_icon, pelicula.poster_path]);
+    const background = getImage([pelicula.backdrop_path, null]);
     const originalTitle = pelicula.original_title ? pelicula.original_title : 'N/A';
     const release_date = pelicula.release_date ? pelicula.release_date : pelicula.release_date_aux;
     const genres = pelicula.genre ? pelicula.genre : pelicula.genres ? pelicula.genres : 'N/A';
@@ -134,38 +135,6 @@ const Pelicula = ({ navigation, route }) => {
         navigation.goBack();
     };
 
-    const convertDate = (date) => {
-        const regex = /^\d{4}-\d{2}-\d{2}$/; // Formato AAAA-MM-DD
-
-        // Verifica que la fecha no sea null ni cadena vacía y que tenga el formato correcto
-        if (date && regex.test(date)) {
-            const [y, m, d] = date.split('-').map(Number); // Separa la fecha por año, mes y día
-            const fecha = new Date(y, m - 1, d);
-            // Si el mes o el día cambiaron, la fecha original es inválida
-            if (fecha.getFullYear() === y && (fecha.getMonth() + 1) === m && fecha.getDate() === d) {
-                const day = d.toString().padStart(2, '0');
-                const month = m.toString().padStart(2, '0');
-                return `${day}/${month}/${y}`; // Nuevo formato AA/MM/AAAA
-            }
-        }
-
-        // Plan B en caso de que la fecha no sea válida
-        return pelicula.year ? pelicula.year : 'N/A';
-    };
-
-    const convertDuration = (minutes) => {
-        if (minutes > 0) {
-            let duration = '';
-            const hours = Math.floor(minutes / 60); // Obtiene las horas
-            const minutesRemaining = minutes % 60; // Obtiene los minutos restantes
-
-            if (hours > 0) duration = `${hours}h `; // Formatea las horas
-            if (minutesRemaining > 0) duration += `${minutesRemaining}m` // Formatea los minutos
-
-            return duration.trim(); // Devuelva la duración completa, formateada y sin espacios al final
-        } else return '0m';
-    };
-
     const handleProgressUpdate = (time) => {
         setPlaybackTime(time);
     };
@@ -191,7 +160,7 @@ const Pelicula = ({ navigation, route }) => {
         <>
             {!showReproductor ? (
                 <ImageBackground
-                    source={background ? { uri: `https://image.tmdb.org/t/p/original${background}` } : require('../../assets/fondo.jpg')} //Imagen de fondo
+                    source={background ? { uri: background } : poster ? { uri: poster } : require('../../assets/fondo.jpg')} // Imagen de fondo
                     style={styles.imageBackground}
                 >
                     <View style={[styles.container, { backgroundColor: background ? 'rgba(16,16,16,0.9)' : 'rgba(16,16,16,0.5)' }]}>
@@ -245,7 +214,7 @@ const Pelicula = ({ navigation, route }) => {
                                     </View>
                                     <View style={[styles.column, { marginLeft: '18.5%', }]}>
                                         <Text style={styles.text}>{originalTitle}</Text>
-                                        <Text style={styles.text}>{convertDate(release_date)}</Text>
+                                        <Text style={styles.text}>{convertDate(release_date, pelicula.year, pelicula.title, pelicula.name)}</Text>
                                         <Text style={[styles.text, styles.runtime]}>{convertDuration(runtime)}</Text>
                                         <Text style={styles.text}>{genres}</Text>
                                         <StarRating rating={rating} size={20} />

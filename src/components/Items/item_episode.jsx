@@ -4,30 +4,13 @@ import FastImage from 'react-native-fast-image';
 import Icon from 'react-native-vector-icons/FontAwesome6';
 import ProgressBar from '../ProgressBar/progress_bar';
 import StarRating from '../StarRating';
+import { convertDuration } from '../../services/utils/functions';
 
 const ItemEpisode = ({ episode, onSelectEpisode, upTag }) => {
     const duracion = episode.duration_secs !== "" ? Number(episode.duration_secs) : 0;
     const reproducido = parseFloat(episode.playback_time);
     const imagen = episode.movie_image;
-    const focusRipple = Platform.isTV ? TouchableNativeFeedback.Ripple('#FFD700', false) : TouchableNativeFeedback.Ripple('#FFFFFF40', false);;
-
-    const convertDuration = (duration_secs) => {
-        let texto = '0m';
-
-        if (!duration_secs) return texto;
-
-        const seconds = Number(duration_secs);
-        const minutes = Math.floor(seconds / 60);
-
-        if (minutes >= 60) {
-            const hours = Math.floor(minutes / 60);
-            texto = `${hours}h ${minutes % 60}m`;
-        } else {
-            texto = `${minutes}m`;
-        }
-
-        return texto;
-    }
+    const focusRipple = Platform.isTV ? TouchableNativeFeedback.Ripple('#FFD700', false) : TouchableNativeFeedback.Ripple('#FFFFFF40', false);
 
     return (
         <View style={styles.container}>
@@ -61,7 +44,7 @@ const ItemEpisode = ({ episode, onSelectEpisode, upTag }) => {
                             )}
                             <Text style={styles.title}>{episode.title}</Text>
                             <StarRating rating={episode.rating ? Number(episode.rating) : 0} size={16} />
-                            <Text style={styles.duration}>{convertDuration(episode.duration_secs)}</Text>
+                            <Text style={styles.duration}>{convertDuration(episode.duration_secs, 'seconds')}</Text>
                             <Text style={styles.overview} numberOfLines={2} ellipsizeMode='tail' >{episode.plot ? episode.plot : 'Sinopsis no disponible'}</Text>
                         </View>
                     </View>

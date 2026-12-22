@@ -7,6 +7,7 @@ import { useXtream } from '../../services/hooks/useXtream';
 import { useStreaming } from '../../services/hooks/useStreaming';
 import ProgressBar from '../ProgressBar/progress_bar';
 import { getDataMovie, getDataSerie } from '../../services/controllers/tmdbController';
+import { getTitle, getYear } from '../../services/utils/functions';
 import ErrorLogger from '../../services/logger/errorLogger';
 
 const CardContenido = ({ navigation, tipo, item, favoritos, idCategory, episodio, onStartLoading, onFinishLoading, hideMessage, showModal, username, newHeight }) => {
@@ -16,17 +17,6 @@ const CardContenido = ({ navigation, tipo, item, favoritos, idCategory, episodio
 
     const imagen = tipo === 'series' ? item.cover : item.stream_icon;
     const item_id = tipo === 'series' ? 'series_id' : 'stream_id';
-
-    const getTitle = () => {
-        // Si el titulo está vacío o no existe, devuelve el nombre
-        if (!item.title) return item.name;
-
-        // Si el titulo contiene el patrón "S##E## - ", extrae todo lo demás, en caso contrario, asigna el titulo original
-        const newTitle = item.title.match(/^[sS]\d+[eE]\d+\s*-\s*(.*)$/i) ? title.match(/^[sS]\d+[eE]\d+\s*-\s*(.*)$/i)[1].trim() : item.title;
-
-        // Si el nuevo titulo contiene algún '(' o '-', devuelve todo antes del caracter, en caso contrario, devuelve el nuevo titulo completo
-        return newTitle.match(/^([^(|-]+)/) ? newTitle.match((/^([^(|-]+)/))[1].trim() : newTitle;
-    };
 
     const handleNavigateToScreen = useCallback(async () => {
         hideMessage();
@@ -40,10 +30,11 @@ const CardContenido = ({ navigation, tipo, item, favoritos, idCategory, episodio
                 // Si la pelicula todavía no descarga información de TMDB API...
                 if (!item.tmdb_id) {
                     const poster = item.stream_icon?.split('/').pop(); // Obtiene la última parte de la url del poster
-                    const title = getTitle(); // Obtiene solo la parte esencial del titulo en caso de que contenga algo adicional
+                    const title = getTitle(item.title, item.name); // Obtiene solo la parte esencial del titulo en caso de que contenga algo adicional
+                    const year = getYear(item.year, item.title, item.name); // Obtiene el año en caso de que deba extraerlo del titulo/nombre
                     // Si existe el titulo de la pelicula...
                     if (title) {
-                        const info = await getDataMovie(apiKey, title, item.year, `/${poster}`, item.release_date, item.rating); // Obtiene la información general de la pelicula
+                        const info = await getDataMovie(apiKey, title, year, `/${poster}`, item.release_date, item.rating); // Obtiene la información general de la pelicula
                         // Si se devuelve información de la pelicula...
                         if (info) {
                             // Actualiza las propiedades de la pelicula en la BD local
@@ -81,10 +72,11 @@ const CardContenido = ({ navigation, tipo, item, favoritos, idCategory, episodio
                 if (!item.saga && !item.tmdb_id) {
                     const poster = item.cover?.split('/').pop(); // Obtiene la última parte de la url del poster
                     const backdrop = item.backdrop_path?.split('/').pop(); // Obtiene la última parte de la url de la imagen de fondo
-                    const title = item.title ? item.title : item.name; // Asigna el tituto de la serie
+                    const title = getTitle(item.title, item.name); // Obtiene solo la parte esencial del titulo en caso de que contenga algo adicional
+                    const year = getYear(item.year, item.title, item.name); // Obtiene el año en caso de que deba extraerlo del titulo/nombre
                     // Si existe el titulo de la serie...
                     if (title) {
-                        const info = await getDataSerie(apiKey, title, item.year, item.release_date, `/${poster}`, `/${backdrop}`, item.rating); // Obtiene la información general de la serie
+                        const info = await getDataSerie(apiKey, title, year, item.release_date, `/${poster}`, `/${backdrop}`, item.rating); // Obtiene la información general de la serie
                         // Si se devuelve información de la serie...
                         if (info) {
                             // Actualiza las propiedades de la serie en la BD local
